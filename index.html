@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>🎯 Spinner Kelompok Tugas - Gender Balanced</title>
+<style>
+:root {
+  --bg:#0f172a; --card:#0b1022; --muted:#cbd5e1;
+  --accent:#22d3ee; --accent2:#a78bfa;
+  --ok:#34d399; --warn:#f59e0b; --danger:#f43f5e;
+  --wheel: clamp(220px, 60vw, 380px);
+}
+body{margin:0;background:radial-gradient(1200px 600px at 10% -10%,#1e293b 0%,#0b1224 50%,#050810 100%);
+  color:#e5e7eb;font-family:system-ui,Segoe UI,Roboto,Helvetica,Arial;}
+.wrap{max-width:1100px;margin:40px auto;padding:24px;}
+header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;margin-bottom:18px}
+h1{font-size:clamp(20px,3.2vw,28px);margin:0}
+.pill{background:#0b1022;border:1px dashed rgba(255,255,255,.15);padding:8px 10px;border-radius:999px;font-size:12px;color:var(--muted)}
+.card{background:linear-gradient(180deg,rgba(255,255,255,.06),rgba(255,255,255,.03));
+  border:1px solid rgba(255,255,255,.12);backdrop-filter:blur(6px);
+  border-radius:18px;box-shadow:0 10px 30px rgba(0,0,0,.35)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+@media(max-width:900px){.grid{grid-template-columns:1fr}}
+.pane{padding:18px}
+textarea,input{width:100%;border-radius:12px;background:#0b1022;border:1px solid rgba(255,255,255,.15);
+  color:#e5e7eb;padding:12px 14px;outline:none;font-size:16px}
+textarea{min-height:180px;resize:vertical}
+@media(max-width:520px){textarea{min-height:120px}}
+.btns{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+button{border:0;border-radius:14px;padding:12px 14px;color:#0b1022;
+  background:linear-gradient(90deg,var(--accent),var(--accent2));font-weight:600;cursor:pointer;
+  transition:transform .08s ease, filter .2s;min-height:44px}
+button:hover{filter:brightness(1.05)} button:active{transform:translateY(1px)}
+.btn-outline{background:transparent;color:#e5e7eb;border:1px solid rgba(255,255,255,.2)}
+.btn-danger{background:var(--danger);color:white}
+@media(max-width:520px){.btns button{flex:1 1 100%}}
+.wheel-wrap{display:flex;align-items:center;justify-content:center;position:relative;min-height:340px;background:radial-gradient(600px 240px at 50% 0%,rgba(255,255,255,.08),transparent 60%)}
+.wheel{width:var(--wheel);height:var(--wheel);border-radius:50%;border:10px solid #0b1022;
+  box-shadow:0 16px 40px rgba(0,0,0,.45) inset,0 6px 24px rgba(0,0,0,.35);
+  position:relative;background:conic-gradient(#111 0 360deg)}
+.wheel::after{content:"";position:absolute;inset:12px;border-radius:50%;border:1px dashed rgba(255,255,255,.15)}
+.needle{position:absolute;top:-6px;left:50%;transform:translateX(-50%);
+  width:0;height:0;border-left:14px solid transparent;border-right:14px solid transparent;border-bottom:22px solid var(--warn)}
+.center{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+  width:84px;height:84px;border-radius:50%;background:#0b1022;border:4px solid rgba(255,255,255,.2);
+  display:grid;place-items:center;font-weight:700;color:#94a3b8}
+.groups{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px;margin-top:14px}
+.group{padding:14px;border:1px solid rgba(255,255,255,.14);border-radius:14px;
+  background:linear-gradient(180deg,rgba(255,255,255,.05),rgba(255,255,255,.03))}
+.group h3{margin:0 0 8px;font-size:14px;color:#e2e8f0}
+.group ul{margin:0;padding-left:18px}
+.err{margin-top:10px;font-size:13px;color:#fff;background:#ef4444;border:1px solid #b91c1c;padding:8px 10px;border-radius:10px;display:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>🎯 Spinner Kelompok Tugas</h1>
+  <div class="pill">Format: <b>Nama (M/F)</b> — gender seimbang</div>
+</header>
+
+<section class="grid card">
+  <div class="pane">
+    <textarea id="names" placeholder="Contoh:
+Alya (F)
+Budi (M)
+Citra (F)
+Dika (M)
+Ega (M)
+Fira (F)"></textarea>
+    <input id="groupCount" type="number" placeholder="Jumlah kelompok" value="6" min="1">
+    <div class="btns">
+      <button id="generate">🔄 Acak & Bentuk</button>
+      <button id="reroll" class="btn-outline">🎲 Re-roll</button>
+      <button id="reset" class="btn-danger">♻️ Reset</button>
+    </div>
+    <div id="err" class="err"></div>
+  </div>
+
+  <div class="pane wheel-wrap">
+    <div class="wheel" id="wheel"></div>
+    <div class="needle"></div>
+    <div class="center" id="center">SPIN</div>
+  </div>
+</section>
+
+<section class="card pane" style="margin-top:18px">
+  <div id="groups" class="groups"></div>
+</section>
+</div>
+
+<script>
+const $ = s=>document.querySelector(s);
+const wheel=$('#wheel'),center=$('#center'),groupsEl=$('#groups'),err=$('#err');
+
+function parseNames(){
+  return $('#names').value.trim().split(/\n+/).map(line=>{
+    const m=line.match(/^(.*?)(?:\s*\((M|F)\))?$/i);
+    return {name:m[1].trim(),gender:m[2]?m[2].toUpperCase():null};
+  }).filter(v=>v.name);
+}
+function shuffle(a){const arr=a.slice();for(let i=arr.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[arr[i],arr[j]]=[arr[j],arr[i]];}return arr;}
+
+function distributeBalanced(data,gCount){
+  const males=shuffle(data.filter(p=>p.gender==='M'));
+  const females=shuffle(data.filter(p=>p.gender==='F'));
+  const unknown=shuffle(data.filter(p=>!p.gender));
+  const total=data.length;
+  const baseSize=Math.floor(total/gCount);
+  const remainder=total%gCount;
+  const groups=Array.from({length:gCount},()=>[]);
+  let groupSizes=Array.from({length:gCount},(_,i)=>baseSize+(i<remainder?1:0));
+
+  // Distribusi cowok & cewek merata
+  while(males.length){
+    for(let i=0;i<gCount && males.length;i++){
+      if(groups[i].length<groupSizes[i]) groups[i].push(males.pop());
+    }
+  }
+  while(females.length){
+    for(let i=0;i<gCount && females.length;i++){
+      if(groups[i].length<groupSizes[i]) groups[i].push(females.pop());
+    }
+  }
+  while(unknown.length){
+    for(let i=0;i<gCount && unknown.length;i++){
+      if(groups[i].length<groupSizes[i]) groups[i].push(unknown.pop());
+    }
+  }
+
+  // Balancing gender (lempar yang sendirian)
+  for(let g=0;g<groups.length;g++){
+    const maleCount=groups[g].filter(p=>p.gender==='M').length;
+    const femaleCount=groups[g].filter(p=>p.gender==='F').length;
+
+    if((maleCount>1 && femaleCount===1) || (femaleCount>1 && maleCount===1)){
+      const loneGender = maleCount===1?'M':'F';
+      const targetIndex = groups.findIndex(h=>{
+        const m=h.filter(p=>p.gender==='M').length;
+        const f=h.filter(p=>p.gender==='F').length;
+        return (loneGender==='M'? m>1 : f>1);
+      });
+      if(targetIndex>=0){
+        const from=groups[g].findIndex(p=>p.gender===loneGender);
+        const to=groups[targetIndex].findIndex(p=>p.gender===loneGender);
+        if(from>=0 && to>=0){
+          [groups[g][from], groups[targetIndex][to]] = [groups[targetIndex][to], groups[g][from]];
+        } else if(from>=0){
+          const moving = groups[g].splice(from,1)[0];
+          groups[targetIndex].push(moving);
+        }
+      }
+    }
+  }
+  return groups;
+}
+
+function renderGroups(groups){
+  groupsEl.innerHTML='';
+  groups.forEach((g,i)=>{
+    const div=document.createElement('div');
+    div.className='group';
+    div.innerHTML=`<h3>Kelompok ${i+1} (${g.length} orang)</h3><ul>${g.map(p=>`<li>${p.name}${p.gender?` (${p.gender})`:''}</li>`).join('')}</ul>`;
+    groupsEl.appendChild(div);
+  });
+}
+
+function buildWheel(data){
+  if(!data.length){wheel.style.background='#111';center.textContent='SPIN';return;}
+  const colors=['#60a5fa','#34d399','#f472b6','#fbbf24','#a78bfa','#22d3ee','#f97316','#4ade80'];
+  const step=360/data.length;
+  const stops=data.map((_,i)=>`${colors[i%colors.length]} ${i*step}deg ${(i+1)*step}deg`).join(',');
+  wheel.style.background=`conic-gradient(${stops})`;
+  center.textContent=data.length;
+}
+
+let lastData=[];
+function generate(){
+  err.style.display='none';
+  const data=shuffle(parseNames());
+  if(!data.length) return alert('Masukkan nama!');
+  const gCount=parseInt($('#groupCount').value)||1;
+  try{
+    const groups=distributeBalanced(data,gCount);
+    renderGroups(groups);
+    buildWheel(data);
+    lastData=data;
+  }catch(e){
+    err.textContent=e.message; err.style.display='block';
+  }
+}
+$('#generate').onclick=generate;
+$('#reroll').onclick=()=>{if(lastData.length)generate();}
+$('#reset').onclick=()=>{groupsEl.innerHTML='';wheel.style.background='#111';center.textContent='SPIN';lastData=[];}
+</script>
+</body>
+</html>
